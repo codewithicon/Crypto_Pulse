@@ -1,1 +1,9 @@
+{
+  "appId": "com.cryptopulse.app",
+  "appName": "Crypto Pulse",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
 
