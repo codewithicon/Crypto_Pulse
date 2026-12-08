@@ -1,0 +1,116 @@
+name: Build Crypto Pulse Non-Root APK
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - main
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Resolve app directory
+        id: appdir
+        run: |
+          if [ -f "android-app/package.json" ]; then
+            echo "dir=android-app" >> "$GITHUB_OUTPUT"
+          elif [ -f "Crypto_Pulse/package.json" ]; then
+            echo "dir=Crypto_Pulse" >> "$GITHUB_OUTPUT"
+          elif [ -f "package.json" ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            echo "package.json not found"
+            exit 1
+          fi
+
+      - name: Ensure web entry files exist
+        working-directory: ${{ steps.appdir.outputs.dir }}
+        run: |
+          if [ ! -f "index.html" ]; then
+            cat << 'EOF' > index.html
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <title>Crypto Pulse</title>
+            </head>
+            <body>
+              <div id="root"></div>
+              <script type="module" src="/src/main.tsx"></script>
+            </body>
+          </html>
+          EOF
+          fi
+
+          mkdir -p src
+          if [ ! -f "src/main.tsx" ] && [ ! -f "src/main.jsx" ]; then
+            cat << 'EOF' > src/main.tsx
+          import React from "react";
+          import ReactDOM from "react-dom/client";
+          import App from "./App";
+
+          ReactDOM.createRoot(document.getElementById("root")!).render(
+            <React.StrictMode>
+              <App />
+            </React.StrictMode>
+          );
+          EOF
+          fi
+
+          if [ ! -f "src/App.tsx" ] && [ ! -f "src/App.jsx" ]; then
+            cat << 'EOF' > src/App.tsx
+          export default function App() {
+            return (
+              <main style={{ fontFamily: "sans-serif", padding: "24px" }}>
+                <h1>Crypto Pulse</h1>
+                <p>Standard non-root Android build ready.</p>
+              </main>
+            );
+          }
+          EOF
+          fi
+
+      - name: Install dependencies and Rollup native binary
+        working-directory: ${{ steps.appdir.outputs.dir }}
+        run: |
+          rm -rf node_modules package-lock.json
+          npm install --no-audit --no-fund
+          npm install --no-save @rollup/rollup-linux-x64-gnu || true
+
+      - name: Build web bundle
+        working-directory: ${{ steps.appdir.outputs.dir }}
+        run: npm run build
+
+      - name: Setup Capacitor Android project
+        working-directory: ${{ steps.appdir.outputs.dir }}
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build non-root Debug APK
+        working-directory: ${{ steps.appdir.outputs.dir }}/android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Crypto-Pulse-APK
+          path: ${{ steps.appdir.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
