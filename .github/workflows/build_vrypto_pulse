@@ -1,4 +1,4 @@
-name: Build Crypto Pulse Non-Root APK
+name: Build Crypto_Pulse Non-Root APK
 
 on:
   workflow_dispatch: {}
